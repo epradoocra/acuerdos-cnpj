@@ -13,7 +13,7 @@ from django.views.decorators.http import require_POST
 
 from .busqueda import filtro, terminos
 from .forms import AvanceForm, EntregaForm
-from .models import Acuerdo, Avance, Compromiso, Entrega, Institucion, Reunion, institucion_de
+from .models import Acuerdo, Avance, Compromiso, Entrega, Institucion, Reunion, Tema, institucion_de
 
 ABIERTOS = [Compromiso.Estatus.PENDIENTE, Compromiso.Estatus.EN_PROCESO]
 
@@ -92,34 +92,50 @@ def buscar(request):
     terms = terminos(consulta)
     reunion_id = request.GET.get("reunion", "")
     reunion_id = int(reunion_id) if reunion_id.isdigit() else None
+    # Etiquetas (temas): se muestran solo los acuerdos que tienen TODAS las marcadas.
+    elegidas = list(Tema.objects.filter(pk__in=[t for t in request.GET.getlist("tema") if t.isdigit()]))
     ctx = {"q": consulta, "terminos": terms, "reunion_id": reunion_id,
-           "todas_reuniones": Reunion.objects.all(), "secciones": [], "total": 0}
-    if not terms:
+           "todas_reuniones": Reunion.objects.all(), "secciones": [], "total": 0,
+           "todas_etiquetas": Tema.objects.annotate(n=Count("acuerdos")).filter(n__gt=0).order_by("nombre"),
+           "etiquetas": elegidas, "etiquetas_ids": [t.pk for t in elegidas]}
+    if not terms and not elegidas:
         return render(request, "seguimiento/buscar.html", ctx)
 
-    def en_reunion(qs, ruta):
-        return qs.filter(**{ruta: reunion_id}) if reunion_id else qs
+    con_etiquetas = Acuerdo.objects.all()
+    for t in elegidas:
+        con_etiquetas = con_etiquetas.filter(temas=t)
 
-    consultas = [
-        ("acuerdos", "Acuerdos", en_reunion(
-            Acuerdo.objects.filter(filtro(["clave", "titulo", "texto", "observaciones", "temas__nombre"], terms))
-            .select_related("reunion"), "reunion_id")),
-        ("compromisos", "Compromisos", en_reunion(
-            Compromiso.objects.filter(filtro(
-                ["descripcion", "entregable", "plazo_texto", "nota_asignacion",
-                 "responsable__siglas", "responsable__nombre"], terms))
-            .select_related("acuerdo__reunion", "responsable"), "acuerdo__reunion_id")),
-        ("avances", "Bitácora de avances", en_reunion(
-            Avance.objects.filter(filtro(["descripcion"], terms))
-            .select_related("compromiso__acuerdo", "registrado_por"), "compromiso__acuerdo__reunion_id")),
-        ("entregas", "Entregas", en_reunion(
-            Entrega.objects.filter(filtro(["oficio", "nota"], terms))
-            .select_related("compromiso__acuerdo", "institucion"), "compromiso__acuerdo__reunion_id")),
-        ("instituciones", "Instituciones", None if reunion_id else
-            Institucion.objects.filter(filtro(["nombre", "siglas", "entidad_federativa"], terms))),
-        ("reuniones", "Reuniones", None if reunion_id else
-            Reunion.objects.filter(filtro(["nombre", "numeral", "sede", "observaciones"], terms))),
-    ]
+    def acotar(qs, ruta_reunion, ruta_acuerdo):
+        if reunion_id:
+            qs = qs.filter(**{ruta_reunion: reunion_id})
+        if elegidas:
+            qs = qs.filter(**{f"{ruta_acuerdo}__in": con_etiquetas.values("pk")})
+        return qs
+
+    acuerdos = acotar(Acuerdo.objects.filter(filtro(["clave", "titulo", "texto", "observaciones", "temas__nombre"],
+                                                    terms)), "reunion_id", "pk")
+    consultas = [("acuerdos", "Acuerdos", acuerdos.select_related("reunion").prefetch_related("temas")
+                  .order_by("-reunion__fecha", "numero"))]
+    if terms:  # solo con etiquetas (sin texto) se listan únicamente los acuerdos
+        consultas += [
+            ("compromisos", "Compromisos", acotar(
+                Compromiso.objects.filter(filtro(
+                    ["descripcion", "entregable", "plazo_texto", "nota_asignacion",
+                     "responsable__siglas", "responsable__nombre"], terms))
+                .select_related("acuerdo__reunion", "responsable"), "acuerdo__reunion_id", "acuerdo")),
+            ("avances", "Bitácora de avances", acotar(
+                Avance.objects.filter(filtro(["descripcion"], terms))
+                .select_related("compromiso__acuerdo", "registrado_por"), "compromiso__acuerdo__reunion_id",
+                "compromiso__acuerdo")),
+            ("entregas", "Entregas", acotar(
+                Entrega.objects.filter(filtro(["oficio", "nota"], terms))
+                .select_related("compromiso__acuerdo", "institucion"), "compromiso__acuerdo__reunion_id",
+                "compromiso__acuerdo")),
+            ("instituciones", "Instituciones", None if reunion_id or elegidas else
+                Institucion.objects.filter(filtro(["nombre", "siglas", "entidad_federativa"], terms))),
+            ("reuniones", "Reuniones", None if reunion_id or elegidas else
+                Reunion.objects.filter(filtro(["nombre", "numeral", "sede", "observaciones"], terms))),
+        ]
     for clave, titulo, qs in consultas:
         if qs is None:
             continue

@@ -68,6 +68,16 @@ input, select, textarea { width: 100%; font: inherit; padding: 6px 8px; border: 
 .busca-top input:focus { background: #fff; color: var(--text); outline: none; }
 .buscador { display: grid; grid-template-columns: 1fr 200px auto; gap: 8px; align-items: center; }
 .buscador .ayuda { grid-column: 1 / -1; margin: 0; }
+.buscador .etiquetas { grid-column: 1 / -1; border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.buscador .etiquetas legend { padding: 0; margin-bottom: 4px; }
+.buscador .etiquetas legend span { font-weight: 400; }
+.buscador .etiquetas label { cursor: pointer; display: inline-flex; align-items: center; }
+.buscador .etiquetas input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.buscador .etiquetas .tag { opacity: .45; padding: 3px 9px; font-size: 13px; margin: 0; }
+.buscador .etiquetas input:checked + .tag { opacity: 1; box-shadow: 0 0 0 2px var(--text); }
+.buscador .etiquetas input:focus-visible + .tag { outline: 2px solid var(--accent); outline-offset: 2px; }
+.buscador .etiquetas small { opacity: .85; }
+a.tag:hover { text-decoration: none; filter: brightness(1.1); }
 @media (max-width: 700px) { .buscador { grid-template-columns: 1fr; } }
 .resultados ul { list-style: none; padding: 0; margin: 0; }
 .resultados li { padding: 10px 0; border-bottom: 1px solid var(--line); }

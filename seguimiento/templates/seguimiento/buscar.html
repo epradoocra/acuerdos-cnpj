@@ -10,15 +10,24 @@
     {% for r in todas_reuniones %}<option value="{{ r.pk }}" {% if r.pk == reunion_id %}selected{% endif %}>{{ r.organo.siglas }} {{ r.numeral }}</option>{% endfor %}
   </select>
   <button class="btn">Buscar</button>
+  {% if todas_etiquetas %}
+  <fieldset class="etiquetas">
+    <legend class="meta">Etiquetas <span>(se muestran los acuerdos que tienen todas las marcadas)</span></legend>
+    {% for t in todas_etiquetas %}<label><input type="checkbox" name="tema" value="{{ t.pk }}" {% if t.pk in etiquetas_ids %}checked{% endif %}><span class="tag" style="background:{{ t.color }}">{{ t.nombre }} <small>{{ t.n }}</small></span></label>{% endfor %}
+    {% if etiquetas %}<a class="meta" href="?{% if q %}q={{ q|urlencode }}{% endif %}{% if reunion_id %}&reunion={{ reunion_id }}{% endif %}">Quitar etiquetas</a>{% endif %}
+  </fieldset>
+  {% endif %}
   <p class="meta ayuda">Varias palabras: aparecen todas (<code>extorsion manual</code>). Entre comillas: frase exacta
     (<code>"Secretaría Técnica"</code>). No distingue mayúsculas ni acentos.</p>
 </form>
 
-{% if q and not terminos %}
+{% if q and not terminos and not etiquetas %}
   <p class="meta">Escriba al menos dos caracteres.</p>
-{% elif terminos %}
-  <p class="sub">{{ total }} resultado{{ total|pluralize }} para
-    {% for t in terminos %}<mark>{{ t }}</mark>{% if not forloop.last %} + {% endif %}{% endfor %}
+{% elif terminos or etiquetas %}
+  <p class="sub">{{ total }} resultado{{ total|pluralize }}{% if terminos %} para
+    {% for t in terminos %}<mark>{{ t }}</mark>{% if not forloop.last %} + {% endif %}{% endfor %}{% endif %}
+    {% if etiquetas %} con la{{ etiquetas|length|pluralize }} etiqueta{{ etiquetas|length|pluralize }}
+      {% for t in etiquetas %}<span class="tag" style="background:{{ t.color }}">{{ t.nombre }}</span>{% endfor %}{% endif %}
     {% if secciones|length > 1 %} · {% for s in secciones %}<a href="#{{ s.clave }}">{{ s.titulo }} ({{ s.n }})</a>{% if not forloop.last %} · {% endif %}{% endfor %}{% endif %}
   </p>
 
@@ -29,6 +38,7 @@
     {% for o in s.items %}
       {% if s.clave == "acuerdos" %}
         <li><a href="{{ o.get_absolute_url }}"><b>{{ o.clave }}</b></a> · {% resaltar o.titulo terminos %}
+          {% for t in o.temas.all %}<a class="tag" style="background:{{ t.color }}" href="?tema={{ t.pk }}" title="Ver los acuerdos con esta etiqueta">{{ t.nombre }}</a>{% endfor %}
           <div class="frag">{% resaltar o.texto terminos 260 %}</div></li>
       {% elif s.clave == "compromisos" %}
         <li><a href="{{ o.acuerdo.get_absolute_url }}#c{{ o.pk }}"><b>{{ o }}</b></a>
@@ -53,7 +63,7 @@
     </ul>
   </section>
   {% empty %}
-  <div class="panel"><p>Sin resultados. Pruebe con menos palabras o sin comillas.</p></div>
+  <div class="panel"><p>Sin resultados. Pruebe con menos palabras{% if etiquetas %} o menos etiquetas{% endif %}.</p></div>
   {% endfor %}
 {% endif %}
 {% endblock %}
